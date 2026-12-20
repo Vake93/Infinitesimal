@@ -1,0 +1,38 @@
+name: Publish
+
+on:
+  push:
+    tags: ["Infinitesimal.*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Lets the job request a temporary NuGet API key
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check that the tag matches the package version
+        run: |
+          version=$(dotnet msbuild src/Infinitesimal/Infinitesimal.csproj -getProperty:Version)
+          if [ "Infinitesimal.$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package version $version"
+            exit 1
+          fi
+
+      - name: Pack
+        run: dotnet pack src/Infinitesimal/Infinitesimal.csproj -c Release -o artifacts
+
+      - name: Log in to NuGet
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: Vake93
+
+      - name: Push
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
