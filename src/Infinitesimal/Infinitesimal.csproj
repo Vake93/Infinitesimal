@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>10.0</LangVersion>
     <IsRoslynComponent>true</IsRoslynComponent>
     <Authors>Vishvaka Ranasinghe</Authors>
     <Copyright>2021 Vishvaka Ranasnighe</Copyright>
