@@ -49,3 +49,5 @@ InfinitesimalWebApp.Run(args);
 [HttpGet] static string Greet() => "This app is Infinitesimal!";
 ```
 and run it with ```dotnet run app.cs```
+
+Have a look at the [app.cs](app.cs) in this repo for a bigger example.

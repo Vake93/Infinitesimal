@@ -5,13 +5,9 @@ VisualStudioVersion = 17.0.31612.314
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Infinitesimal", "Infinitesimal\Infinitesimal.csproj", "{3933751E-8942-4C46-86EE-01FF296D5FAC}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Infinitesimal.Demo", "Infinitesimal.Demo", "{2828ED04-FB16-439C-B34A-A8B9E41CFD38}"
-	ProjectSection(SolutionItems) = preProject
-		Infinitesimal.Demo\Program.cs = Infinitesimal.Demo\Program.cs
-	EndProjectSection
-EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{A2F26A93-6D26-4E96-95B3-1E3CFDF554BC}"
 	ProjectSection(SolutionItems) = preProject
+		..\app.cs = ..\app.cs
 		.editorconfig = .editorconfig
 	EndProjectSection
 EndProject
