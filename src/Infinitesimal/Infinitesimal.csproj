@@ -8,8 +8,8 @@
     <Authors>Vishvaka Ranasinghe</Authors>
     <Copyright>2021 Vishvaka Ranasinghe</Copyright>
     <RepositoryUrl>https://github.com/Vake93/Infinitesimal</RepositoryUrl>
-    <AssemblyVersion>0.0.3</AssemblyVersion>
-    <Version>0.0.3</Version>
+    <AssemblyVersion>0.0.4</AssemblyVersion>
+    <Version>0.0.4</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
