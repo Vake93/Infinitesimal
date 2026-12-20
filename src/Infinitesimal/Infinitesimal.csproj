@@ -6,11 +6,12 @@
     <LangVersion>10.0</LangVersion>
     <IsRoslynComponent>true</IsRoslynComponent>
     <Authors>Vishvaka Ranasinghe</Authors>
-    <Copyright>2021 Vishvaka Ranasnighe</Copyright>
-    <RepositoryUrl>https://github.com/Vake93/Fancy</RepositoryUrl>
-    <AssemblyVersion>0.0.2</AssemblyVersion>
-    <Version>0.0.2</Version>
+    <Copyright>2021 Vishvaka Ranasinghe</Copyright>
+    <RepositoryUrl>https://github.com/Vake93/Infinitesimal</RepositoryUrl>
+    <AssemblyVersion>0.0.3</AssemblyVersion>
+    <Version>0.0.3</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,7 @@
 
   <ItemGroup>
     <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="..\.editorconfig" Link=".editorconfig" />
   </ItemGroup>
 

@@ -1,3 +1,8 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:package Infinitesimal@*
+#:package Swashbuckle.AspNetCore@11.0.1
+#:property PublishAot=false
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
