@@ -17,16 +17,7 @@ namespace Infinitesimal
             .SelectMany(kp => kp.Value)
             .ToList());
 
-        public MemberDeclarationSyntax[] Methods => _functions
-            .Select(f => SyntaxFactory
-                .MethodDeclaration(f.ReturnType, f.Identifier)
-                .WithAttributeLists(f.AttributeLists)
-                .WithModifiers(f.Modifiers.Add(SyntaxFactory.Token(SyntaxKind.PrivateKeyword)))
-                .WithParameterList(f.ParameterList)
-                .WithBody(f.Body)
-                .WithExpressionBody(f.ExpressionBody)
-                .WithSemicolonToken(f.SemicolonToken))
-            .ToArray<MemberDeclarationSyntax>();
+        public IReadOnlyList<LocalFunctionStatementSyntax> Functions => _functions;
 
         public void OnVisitSyntaxNode(GeneratorSyntaxContext context)
         {
