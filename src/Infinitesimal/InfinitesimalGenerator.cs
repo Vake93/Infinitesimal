@@ -1,18 +1,19 @@
 ﻿using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Infinitesimal
 {
     [Generator]
-    public class InfinitesimalGenerator : ISourceGenerator
+    public class InfinitesimalGenerator : IIncrementalGenerator
     {
-        private static readonly string[] _attributeNames = new [] { "HttpGet", "HttpPost", "HttpPatch", "HttpPut", "HttpDelete" };
+        private const string _attributeNamespace = "Microsoft.AspNetCore.Mvc";
 
-        private const string _defaultRoute = "\"/\"";
+        private const string _defaultRoute = "/";
 
         private const string _templateStart = @"
 namespace Infinitesimal
@@ -30,7 +31,7 @@ namespace Infinitesimal
             // Methods mapping
 ";
 
-        private const string _templateEnd = @"
+        private const string _templateMiddle = @"
             return app;
         }
 
@@ -47,98 +48,171 @@ namespace Infinitesimal
             app.MapFunctions();
             app.Run();
         }
-    }
-}";
+";
+
+        private const string _templateEnd = @"    }
+}
+";
 
         private const string _globalUsing = @"
 global using Microsoft.AspNetCore.Mvc;
 global using Infinitesimal;";
 
-        public void Execute(GeneratorExecutionContext context)
+        public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            var syntaxContextReceiver = (SyntaxReceiver)context.SyntaxContextReceiver!;
-            var usingDirectives = syntaxContextReceiver.UsingDirectives;
-            var functions = syntaxContextReceiver.Functions;
+            context.RegisterPostInitializationOutput(pi => pi.AddSource("_infinitesimalGlobalUsing", _globalUsing));
 
-            var codeBuilder = new StringBuilder(_templateStart);
+            // Only strings flow through the pipeline, so unrelated edits compare equal and are skipped.
+            var functions = context.SyntaxProvider
+                .CreateSyntaxProvider(
+                    (node, _) => IsStaticTopLevelFunction(node),
+                    (syntaxContext, cancellationToken) => Transform(syntaxContext, cancellationToken))
+                .Collect();
 
-            foreach (var function in functions)
-            {
-                var attributes = function.AttributeLists
-                    .SelectMany(al => al.Attributes)
-                    .Where(a => _attributeNames.Contains($"{a.Name}"))
-                    .ToArray();
+            var annotationsEnabled = context.CompilationProvider
+                .Select((compilation, _) => compilation.Options.NullableContextOptions.AnnotationsEnabled());
 
-                foreach (var attribute in attributes)
-                {
-                    var methodName = function.Identifier.ValueText;
-                    var httpMethodName = $"_{attribute.Name}";
-                    var route = attribute.ArgumentList?.Arguments.Select(a => a.Expression).FirstOrDefault()?.ToString() ?? _defaultRoute;
-
-                    codeBuilder.AppendLine($"app.MapMethods({route}, {httpMethodName}, {methodName});");
-                }
-            }
-
-            codeBuilder.Append(_templateEnd);
-
-            var compilationUnit = SyntaxFactory
-                .ParseCompilationUnit(codeBuilder.ToString())
-                .WithUsings(usingDirectives)
-                .NormalizeWhitespace();
-
-            var applicationClass = compilationUnit
-                .DescendantNodes()
-                .OfType<ClassDeclarationSyntax>()
-                .First();
-
-            // Inserted as text after formatting: reformatting the copies would break their line mapping.
-            var code = compilationUnit
-                .ToFullString()
-                .Insert(applicationClass.CloseBraceToken.SpanStart, CopyFunctions(functions));
-
-            // Generated files ignore the project's nullable setting. Only annotations are enabled,
-            // as the compiler already reports nullable warnings on the original functions.
-            if (context.Compilation.Options.NullableContextOptions.AnnotationsEnabled())
-            {
-                code = "#nullable enable annotations\n" + code;
-            }
-
-            context.AddSource("_infinitesimalWebApp", code);
-
-            //if (Debugger.IsAttached)
-            //{
-            //    Debugger.Break();
-            //}
-            //else
-            //{
-            //    Debugger.Launch();
-            //}
+            context.RegisterSourceOutput(
+                functions.Combine(annotationsEnabled),
+                (productionContext, source) => productionContext.AddSource(
+                    "_infinitesimalWebApp",
+                    GenerateCode(source.Left, source.Right)));
         }
 
-        // The copies are what actually runs, so #line maps them back to the original source.
-        // This makes breakpoints, stepping and stack traces use the developer's file.
-        private static string CopyFunctions(IEnumerable<LocalFunctionStatementSyntax> functions)
+        internal static bool IsStaticTopLevelFunction(SyntaxNode node) =>
+            node is LocalFunctionStatementSyntax function &&
+            function.Parent.IsKind(SyntaxKind.GlobalStatement) &&
+            function.Modifiers.Any(SyntaxKind.StaticKeyword);
+
+        // Functions without a HTTP attribute are copied too, as the handlers may call them.
+        private static (string Usings, string Mappings, string Copy) Transform(
+            GeneratorSyntaxContext context,
+            CancellationToken cancellationToken)
+        {
+            var function = (LocalFunctionStatementSyntax)context.Node;
+
+            return (
+                GetUsings(function, cancellationToken),
+                GetMappings(function, context.SemanticModel, cancellationToken),
+                CopyFunction(function));
+        }
+
+        private static string GetUsings(LocalFunctionStatementSyntax function, CancellationToken cancellationToken)
         {
             var builder = new StringBuilder();
+            var root = (CompilationUnitSyntax)function.SyntaxTree.GetRoot(cancellationToken);
 
-            foreach (var function in functions)
+            // Global usings already apply to the generated file.
+            foreach (var usingDirective in root.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.None)))
             {
-                var start = function.GetLocation().GetLineSpan().StartLinePosition;
-
-                builder.AppendLine();
-                builder.AppendLine($"#line {start.Line + 1} \"{function.SyntaxTree.FilePath}\"");
-                builder.Append(' ', start.Character).AppendLine(function.ToString());
-                builder.AppendLine("#line default");
+                builder.AppendLine(usingDirective.ToString());
             }
 
             return builder.ToString();
         }
 
-        public void Initialize(GeneratorInitializationContext context)
+        private static string GetMappings(
+            LocalFunctionStatementSyntax function,
+            SemanticModel semanticModel,
+            CancellationToken cancellationToken)
         {
-            context.RegisterForPostInitialization(pi => pi.AddSource("_infinitesimalGlobalUsing", _globalUsing));
+            var builder = new StringBuilder();
+            var symbol = semanticModel.GetDeclaredSymbol(function, cancellationToken);
 
-            context.RegisterForSyntaxNotifications(() => new SyntaxReceiver());
+            if (symbol is null)
+            {
+                return string.Empty;
+            }
+
+            foreach (var attribute in symbol.GetAttributes())
+            {
+                var httpMethodName = GetHttpMethodName(attribute.AttributeClass);
+
+                if (httpMethodName is null)
+                {
+                    continue;
+                }
+
+                // The route template is the only constructor argument. Name and Order are named arguments.
+                var route = attribute.ConstructorArguments.FirstOrDefault().Value as string ?? _defaultRoute;
+                var name = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string;
+                var withName = name is null ? string.Empty : $".WithName({ToLiteral(name)})";
+
+                builder.AppendLine($"            app.MapMethods({ToLiteral(route)}, {httpMethodName}, {function.Identifier.Text}){withName};");
+            }
+
+            return builder.ToString();
+        }
+
+        private static string ToLiteral(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+
+        internal static string? GetHttpMethodName(INamedTypeSymbol? attributeClass)
+        {
+            if (attributeClass?.ContainingNamespace.ToDisplayString() != _attributeNamespace)
+            {
+                return null;
+            }
+
+            return attributeClass.Name switch
+            {
+                "HttpGetAttribute" => "_HttpGet",
+                "HttpPostAttribute" => "_HttpPost",
+                "HttpPatchAttribute" => "_HttpPatch",
+                "HttpPutAttribute" => "_HttpPut",
+                "HttpDeleteAttribute" => "_HttpDelete",
+                _ => null
+            };
+        }
+
+        // The copies are what actually runs, so #line maps them back to the original source.
+        // This makes breakpoints, stepping and stack traces use the developer's file.
+        // The text must not be reformatted, as that would break the line mapping.
+        private static string CopyFunction(LocalFunctionStatementSyntax function)
+        {
+            var start = function.GetLocation().GetLineSpan().StartLinePosition;
+
+            return new StringBuilder()
+                .AppendLine()
+                .AppendLine($"#line {start.Line + 1} \"{function.SyntaxTree.FilePath}\"")
+                .Append(' ', start.Character)
+                .AppendLine(function.ToString())
+                .AppendLine("#line default")
+                .ToString();
+        }
+
+        private static string GenerateCode(
+            ImmutableArray<(string Usings, string Mappings, string Copy)> functions,
+            bool annotationsEnabled)
+        {
+            var builder = new StringBuilder();
+
+            // Generated files ignore the project's nullable setting. Only annotations are enabled,
+            // as the compiler already reports nullable warnings on the original functions.
+            if (annotationsEnabled)
+            {
+                builder.AppendLine("#nullable enable annotations");
+            }
+
+            foreach (var usings in functions.Select(f => f.Usings).Distinct())
+            {
+                builder.Append(usings);
+            }
+
+            builder.Append(_templateStart);
+
+            foreach (var function in functions)
+            {
+                builder.Append(function.Mappings);
+            }
+
+            builder.Append(_templateMiddle);
+
+            foreach (var function in functions)
+            {
+                builder.Append(function.Copy);
+            }
+
+            return builder.Append(_templateEnd).ToString();
         }
     }
 }
