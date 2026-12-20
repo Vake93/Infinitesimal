@@ -4,7 +4,7 @@ Infinitesimal is a Source Generator that turns up the ASP.NET minimal APIs to 11
 ![](https://raw.githubusercontent.com/Vake93/Infinitesimal/main/img/Infinitesimal.png)
 
 # How to use
-- Create a new ASP.NET 6 Project
+- Create a new ASP.NET Core 10 Project
 
   ```dotnet new web```
 - Add the Infinitesimal NuGet Package
